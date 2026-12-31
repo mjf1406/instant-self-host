@@ -33,13 +33,18 @@ main() {
   write_runtime_env /etc/backup.env
   write_crontab
 
-  if ! restic_repo_exists; then
-    log "restic repository is not initialized at ${RESTIC_REPOSITORY}"
-    log "Create the dedicated R2 bucket, then run: docker compose --profile backup-init run --rm -e RESTIC_INIT_CONFIRM=yes backup-init"
-  else
+  repo_status=0
+  restic_repo_status || repo_status=$?
+  sync_awaiting_init_marker "$repo_status"
+  if [[ "$repo_status" -eq 0 ]]; then
     if ! /usr/local/bin/backup.sh; then
       log "startup backup failed; the scheduler will retry on ${BACKUP_CRON} UTC"
     fi
+  elif [[ "$repo_status" -eq 10 ]]; then
+    log "restic repository is not initialized at ${RESTIC_REPOSITORY}"
+    log "Create the dedicated R2 bucket, then run: docker compose --profile backup-init run --rm -e RESTIC_INIT_CONFIRM=yes backup-init"
+  else
+    log "could not open restic repository at ${RESTIC_REPOSITORY} (exit ${repo_status})"
   fi
 
   if [[ -n "${INSTANT_PLATFORM_TOKEN:-}" ]]; then

@@ -22,6 +22,16 @@ fi
 
 last_success="$(read_state last-success || true)"
 if [[ -z "$last_success" ]]; then
+  # Arcane waits for this container to become healthy. Before the first
+  # snapshot, report healthy only when the operator opted in and the
+  # repository is still missing. A previous success that later goes stale
+  # still fails. Portainer leaves BACKUP_HEALTH_ALLOW_UNINITIALIZED empty.
+  if [[ "${BACKUP_HEALTH_ALLOW_UNINITIALIZED:-}" == "yes" ]]; then
+    awaiting_init="$(read_state awaiting-init || true)"
+    if [[ -n "$awaiting_init" ]]; then
+      exit 0
+    fi
+  fi
   exit 1
 fi
 

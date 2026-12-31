@@ -35,7 +35,7 @@ services:
       INSTANT_BACKEND_URL: ${INSTANT_BACKEND_URL}
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
     restart: unless-stopped
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
@@ -52,7 +52,7 @@ services:
       retries: 12
 
   createbuckets:
-    image: minio/mc
+    image: pgsty/mc:RELEASE.2026-12-07T07-00-00Z
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
@@ -159,6 +159,7 @@ services:
       RESTIC_KEEP_MONTHLY: ${RESTIC_KEEP_MONTHLY:-12}
       RESTIC_CHECK_READ_DATA_SUBSET: ${RESTIC_CHECK_READ_DATA_SUBSET:-5%}
       MAINTENANCE_WEEKDAY: ${MAINTENANCE_WEEKDAY:-0}
+      BACKUP_HEALTH_ALLOW_UNINITIALIZED: ${BACKUP_HEALTH_ALLOW_UNINITIALIZED:-}
       RESTIC_INIT_CONFIRM: ${RESTIC_INIT_CONFIRM:-}
       RESTORE_SNAPSHOT: ${RESTORE_SNAPSHOT:-latest}
       RESTORE_TARGET_DB: ${RESTORE_TARGET_DB:-}

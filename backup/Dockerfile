@@ -20,6 +20,7 @@ RUN apt-get update \
         bash \
         bzip2 \
         ca-certificates \
+        coreutils \
         curl \
         jq \
         postgresql-client-17 \
@@ -42,7 +43,7 @@ RUN set -e; \
     echo "${restic_sha}  /tmp/restic.bz2" | sha256sum -c -; \
     bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic; \
     chmod 0755 /usr/local/bin/restic; \
-    curl -fsSL -o /usr/local/bin/mc "https://dl.min.io/client/mc/release/linux-${mc_arch}/archive/mc.${MC_VERSION}"; \
+    curl -fsSL -o /usr/local/bin/mc "https://github.com/minio/mc/releases/download/${MC_VERSION}/mc.linux-${mc_arch}.${MC_VERSION}"; \
     echo "${mc_sha}  /usr/local/bin/mc" | sha256sum -c -; \
     chmod 0755 /usr/local/bin/mc; \
     curl -fsSL -o /usr/local/bin/supercronic "https://github.com/aptible/supercronic/releases/download/v${SUPERCRONIC_VERSION}/supercronic-linux-${cron_arch}"; \

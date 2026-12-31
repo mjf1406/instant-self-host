@@ -33,6 +33,7 @@ main() {
   validate_backup_env
 
   if restic_repo_exists; then
+    clear_awaiting_init_marker
     log "restic repository already exists at ${RESTIC_REPOSITORY}"
     restic_cmd snapshots --latest 1
     exit 0
@@ -45,6 +46,7 @@ main() {
   log "initializing restic repository at ${RESTIC_REPOSITORY}"
   restic_cmd init
   restic_cmd cat config >/dev/null
+  clear_awaiting_init_marker
   log "repository initialized"
 }
 

@@ -41,6 +41,13 @@ log "testing dashboard app discovery"
   test "$actual" = "$(printf "app-a\napp-b\napp-c")"
 '
 
+log "starting r2 stand-in"
+"${COMPOSE[@]}" up -d --wait r2
+"${COMPOSE[@]}" run --rm --no-deps --entrypoint /bin/sh createbuckets -c '
+  /usr/bin/mc alias set r2 http://r2:9000 r2-test r2-test-password
+  /usr/bin/mc mb --ignore-existing r2/instant-self-host-backups
+'
+
 log "refusing unconfirmed repository init"
 if "${COMPOSE[@]}" run --rm --no-deps --entrypoint /usr/local/bin/init-repo.sh backup >/tmp/instant-init-refuse.log 2>&1; then
   cat /tmp/instant-init-refuse.log

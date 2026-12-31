@@ -9,7 +9,9 @@ This stack copies InstantDB data to a dedicated Cloudflare R2 bucket. Each snaps
 
 restic encrypts the snapshot before it leaves the server. If you lose `RESTIC_PASSWORD`, the copies on R2 cannot be opened.
 
-The first-time Portainer workflow is in [README section 9](../README.md#9-backups). This page adds staging, command variants, checks from the verified rollout, credential rotation, and live recovery. To restore one app from R2 on a clean host, use [Restore one app from R2](restore-one-app.md).
+The first-time Portainer workflow is in [README section 9](../README.md#9-backups). Arcane uses the same backup commands; see [InstantDB on Arcane](arcane.md). This page adds staging, command variants, checks from the verified rollout, credential rotation, and live recovery. To restore one app from R2 on a clean host, use [Restore one app from R2](restore-one-app.md).
+
+On Arcane, Portainer stack variables are the project's environment variables, and **Pull and redeploy** is **Sync from Git** followed by **Redeploy**.
 
 ## What you need
 
@@ -19,7 +21,7 @@ The first-time Portainer workflow is in [README section 9](../README.md#9-backup
 
 ## Commands on this host
 
-Portainer runs the stack. Compose files often live inside the Portainer container, so `/data/compose` may not exist on the Ubuntu host. You do not need that folder.
+Portainer or Arcane runs the stack. Compose files often live inside the manager's own container, so `/data/compose` may not exist on the Ubuntu host. You do not need that folder.
 
 Find the backup container, then use `sudo docker exec`:
 
@@ -27,9 +29,9 @@ Find the backup container, then use `sudo docker exec`:
 sudo docker ps -a --filter name=backup
 ```
 
-Use the **NAMES** column in the commands below. This document writes `CONTAINER_NAME`. On a typical Portainer stack it looks like `instantdb-backup-1`.
+Use the **NAMES** column in the commands below. This document writes `CONTAINER_NAME`. On a typical Portainer or Arcane project it looks like `instantdb-backup-1`.
 
-Use `sudo docker compose --profile ...` only when you have this repo checked out on the host **and** the same environment file Portainer uses. Those commands are marked as Compose checkout.
+Use `sudo docker compose --profile ...` only when you have this repo checked out on the host **and** the same environment file the running stack uses. Those commands are marked as Compose checkout.
 
 ## 1. Create a dedicated R2 bucket
 
@@ -48,7 +50,7 @@ Leave object lifecycle deletion off. restic removes old snapshots itself.
 4. Apply it to this backup bucket only.
 5. Copy the Access Key ID and Secret Access Key into a password manager. The secret is shown once.
 
-Put those values in Portainer as `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
+Put those values in Portainer, or in the Arcane project environment, as `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
 
 ## 3. Create the restic password
 
@@ -102,11 +104,11 @@ sudo du -sh /var/lib/docker/volumes
 
 Reserve about as much space as the current MinIO uploads plus one PostgreSQL dump, with a little extra.
 
-## 6. Add the variables in Portainer
+## 6. Add the variables in Portainer or Arcane
 
 Copy the backup block from [`.env.example`](../.env.example). Replace the `replace-with-...` values.
 
-Leave these empty in the persistent Portainer environment:
+Leave these empty in the persistent Portainer or Arcane environment:
 
 - `R2_ENDPOINT` unless you set the account-level endpoint `https://<account-id>.r2.cloudflarestorage.com`. Never put a bucket name in this URL.
 - `RESTIC_REPOSITORY`
@@ -115,8 +117,9 @@ Leave these empty in the persistent Portainer environment:
 - `RESTORE_TARGET_DB`, `RESTORE_TARGET_BUCKET`, and `RESTORE_CONFIRM`
 - `INSTANT_PLATFORM_TOKEN` until you create a personal access token for scheduled dashboard backups
 - `APP_BACKUP_APP_IDS` unless you want to limit scheduled dashboard backups to specific apps
+- `BACKUP_HEALTH_ALLOW_UNINITIALIZED` in Portainer. On a first Arcane deploy, set it to `yes`, then clear it after the first successful backup. See [InstantDB on Arcane](arcane.md).
 
-Redeploy the stack so Portainer builds the `backup` image from `backup/Dockerfile`. Leave **Re-pull image** off. That image is not on Docker Hub, so a pull fails with `pull access denied`. Instant should still return `{"wal":"ok"}`. The backup container stays unhealthy until the repository exists and the first snapshot succeeds.
+Redeploy the stack so Portainer or Arcane builds the `backup` image from `backup/Dockerfile`. In Portainer, leave **Re-pull image** off. That image is not on Docker Hub, so a pull fails with `pull access denied`. Instant should still return `{"wal":"ok"}`. The backup container stays unhealthy until the repository exists and the first snapshot succeeds, unless Arcane is using `BACKUP_HEALTH_ALLOW_UNINITIALIZED=yes`.
 
 ## 7. Initialize the repository
 
@@ -132,7 +135,7 @@ The URL should look like:
 s3:https://<account-id>.r2.cloudflarestorage.com/instant-self-host-backups
 ```
 
-If that URL is wrong, fix Portainer and redeploy. Do not initialize.
+If that URL is wrong, fix the Portainer or Arcane variables and redeploy. Do not initialize.
 
 A path is fixed after initialization. Normally it ends with one bucket name. If an already-initialized deployment shows the bucket name twice, `RESTIC_REPOSITORY_PREFIX` or `R2_ENDPOINT` included the bucket. Keep using that same path. Do not change those variables later unless you plan a repository migration.
 
@@ -153,7 +156,7 @@ Success looks like `repository initialized`. If it says the repository already e
 | `refusing to initialize` | `RESTIC_INIT_CONFIRM` was not `yes` |
 | Access denied / 403 | Token is wrong, or it is not allowed on this bucket |
 | No such host / 404 | Account ID or bucket name is wrong |
-| Missing environment variable | A required Portainer variable is empty |
+| Missing environment variable | A required Portainer or Arcane variable is empty |
 
 Initialization through `docker exec` does **not** start a snapshot. A container that started before the repository existed already skipped its startup backup. The scheduler waits for `BACKUP_CRON` (default `0 */6 * * *` UTC: `00:00`, `06:00`, `12:00`, `18:00`).
 
@@ -322,7 +325,7 @@ This replaces live Instant data. Read the whole sequence first.
 
    `RESTORE_TARGET_DB` must match `POSTGRES_DB`. `RESTORE_TARGET_BUCKET` must match `S3_BUCKET`. The confirm phrase must match exactly.
 
-7. Start services in dependency order. In Portainer, start `postgres` and `minio`, then `server`, then `www`, `cloudflared`, and `backup`.
+7. Start services in dependency order. In Portainer or Arcane, start `postgres` and `minio`, then `server`, then `www`, `cloudflared`, and `backup`.
 
    Compose checkout:
 
@@ -346,9 +349,9 @@ If verification fails, stop `server` and `www` again. Restore an older snapshot,
 
 | Secret | What to do |
 | --- | --- |
-| R2 access key | Create a new scoped token, update Portainer, redeploy, confirm a backup succeeds, then revoke the old token. |
+| R2 access key | Create a new scoped token, update Portainer or Arcane, redeploy, confirm a backup succeeds, then revoke the old token. |
 | `RESTIC_PASSWORD` | This password is the repository key. Changing it needs a new repository or a restic key-add workflow. Do not change it casually. |
-| MinIO or Postgres passwords | Update Portainer and redeploy. Backups use the same values as the running stack. |
+| MinIO or Postgres passwords | Update Portainer or Arcane and redeploy. Backups use the same values as the running stack. |
 
 After you rotate R2 keys, keep the same repository path. Do not change `R2_BUCKET`, `R2_ENDPOINT`, or `RESTIC_REPOSITORY_PREFIX` on a repository that already has snapshots.
 

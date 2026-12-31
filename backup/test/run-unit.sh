@@ -73,6 +73,57 @@ if ! ( BACKUP_FRESHNESS_SECONDS=28800 STATE_DIR="$STATE_DIR" bash "${ROOT}/backu
 fi
 pass "healthcheck passes when the last snapshot is fresh"
 
+rm -f "${STATE_DIR}/last-success" "${STATE_DIR}/awaiting-init"
+if ( BACKUP_HEALTH_ALLOW_UNINITIALIZED= STATE_DIR="$STATE_DIR" bash "${ROOT}/backup/healthcheck.sh" ); then
+  fail "healthcheck should fail before the first backup when the opt-in flag is empty"
+fi
+pass "healthcheck fails before the first backup when the flag is off"
+
+write_state awaiting-init yes
+if ( BACKUP_HEALTH_ALLOW_UNINITIALIZED= STATE_DIR="$STATE_DIR" bash "${ROOT}/backup/healthcheck.sh" ); then
+  fail "healthcheck should fail when the flag is off even if awaiting-init is set"
+fi
+pass "healthcheck ignores awaiting-init when the flag is off"
+
+rm -f "${STATE_DIR}/awaiting-init"
+if ( BACKUP_HEALTH_ALLOW_UNINITIALIZED=yes STATE_DIR="$STATE_DIR" bash "${ROOT}/backup/healthcheck.sh" ); then
+  fail "healthcheck should fail when the flag is on but awaiting-init is missing"
+fi
+pass "healthcheck fails when the flag is on without the awaiting-init marker"
+
+write_state awaiting-init yes
+if ! ( BACKUP_HEALTH_ALLOW_UNINITIALIZED=yes STATE_DIR="$STATE_DIR" bash "${ROOT}/backup/healthcheck.sh" ); then
+  fail "healthcheck should pass when the flag is on, awaiting-init is set, and no backup has succeeded"
+fi
+pass "healthcheck passes before the first backup when the flag and marker are set"
+
+write_state last-success "100"
+if ( BACKUP_HEALTH_ALLOW_UNINITIALIZED=yes BACKUP_FRESHNESS_SECONDS=10 STATE_DIR="$STATE_DIR" bash "${ROOT}/backup/healthcheck.sh" ); then
+  fail "healthcheck should fail for a stale last-success even when the opt-in flag is on"
+fi
+pass "healthcheck still fails a stale snapshot after a previous success"
+
+rm -f "${STATE_DIR}/last-success"
+sync_awaiting_init_marker 10
+[[ "$(read_state awaiting-init)" == "yes" ]] || fail "exit 10 should write the awaiting-init marker"
+pass "repository-missing status writes awaiting-init"
+
+sync_awaiting_init_marker 0
+[[ -z "$(read_state awaiting-init || true)" ]] || fail "a successful repository check should clear awaiting-init"
+pass "successful repository check clears awaiting-init"
+
+write_state awaiting-init yes
+sync_awaiting_init_marker 12
+[[ -z "$(read_state awaiting-init || true)" ]] || fail "a non-10 restic error should clear awaiting-init"
+pass "non-missing repository errors clear awaiting-init"
+
+write_state awaiting-init yes
+clear_awaiting_init_marker
+[[ -z "$(read_state awaiting-init || true)" ]] || fail "clear_awaiting_init_marker should remove the marker"
+pass "init clears the awaiting-init marker"
+
+rm -f "${STATE_DIR}/last-success" "${STATE_DIR}/awaiting-init"
+
 if command -v restic >/dev/null 2>&1; then
   if (
     RESTIC_PASSWORD=unit-pass \

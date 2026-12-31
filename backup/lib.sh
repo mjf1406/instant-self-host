@@ -170,9 +170,33 @@ restic_cmd() {
   restic --retry-lock 10m -o s3.bucket-lookup=auto "$@"
 }
 
-restic_repo_exists() {
+# restic cat config: 0 exists, 10 does not exist. Other codes are access or config errors.
+restic_repo_status() {
+  local status=0
   configure_restic_env
-  restic_cmd cat config >/dev/null 2>&1
+  # timeout cannot run the restic_cmd function, so call restic directly.
+  # Bound the probe so a missing S3 endpoint cannot stall container startup.
+  timeout 60 restic --retry-lock 10m -o s3.bucket-lookup=auto cat config >/dev/null 2>&1 || status=$?
+  return "$status"
+}
+
+restic_repo_exists() {
+  restic_repo_status
+}
+
+# Record that the repository is missing so an opt-in healthcheck can pass.
+# Clear the marker for any other result, including a wrong password or R2 keys.
+sync_awaiting_init_marker() {
+  local status="$1"
+  if [[ "$status" -eq 10 ]]; then
+    write_state awaiting-init yes
+  else
+    clear_awaiting_init_marker
+  fi
+}
+
+clear_awaiting_init_marker() {
+  rm -f "${STATE_DIR}/awaiting-init"
 }
 
 restored_data_root() {
@@ -310,6 +334,7 @@ write_runtime_env() {
     RESTIC_KEEP_MONTHLY
     RESTIC_CHECK_READ_DATA_SUBSET
     MAINTENANCE_WEEKDAY
+    BACKUP_HEALTH_ALLOW_UNINITIALIZED
   )
 
   : >"$dest"

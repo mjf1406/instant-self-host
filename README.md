@@ -1,13 +1,13 @@
-# InstantDB on Portainer
+# InstantDB on Portainer or Arcane
 
 ## Summary
 
-This repo is a Portainer stack that runs InstantDB on a home Ubuntu server.
+This repo is a Docker Compose stack that runs InstantDB on a home Ubuntu server. Deploy it with Portainer, or with Arcane using [InstantDB on Arcane](docs/arcane.md).
 
 - **Published with a Cloudflare Tunnel.** The dashboard, API, and file storage get public HTTPS hostnames. No ports are opened on your LAN.
 - **Google sign-in.** Dashboard login uses Google OAuth. `INSTANT_SUPERUSER_EMAIL` is the admin account. After the first login you can close sign-ups.
 - **One instance for many sites.** Create an Instant app per site. Clients and the Instant CLI point at your API and dashboard URLs.
-- **File uploads on the same stack.** MinIO serves `files.example.com`.
+- **File uploads on the same stack.** Silo, a MinIO-compatible object store, serves `files.example.com`. The Compose service is still named `minio`.
 - **Two backup layers.** The dashboard writes per-app snapshots into MinIO, on demand or on a schedule. Encrypted restic snapshots go offsite to a dedicated Cloudflare R2 bucket every 6 hours. Each snapshot includes Postgres, upload files, dashboard app backups, and server config.
 - **Recovery you can test.** A restore drill checks the latest snapshot without replacing live data. You can restore one app from R2, including on a clean host. A 7-day R2 object lock helps protect recent copies from accidental deletion.
 
@@ -23,7 +23,7 @@ Sign in to the dashboard with Google. Set `INSTANT_SUPERUSER_EMAIL` to the Googl
 
 ## 1. Prerequisites
 
-- Ubuntu server with Docker and Portainer already running
+- Ubuntu server with Docker and either Portainer or Arcane already running
 - A domain on Cloudflare
 - A Google Cloud project where you can create an OAuth client
 - A dedicated Cloudflare R2 bucket for backups. See [Backup and restore](docs/backup-and-restore.md).
@@ -92,6 +92,8 @@ https://api.example.com/dash/oauth/callback
 4. Copy the client ID and client secret.
 
 ## 4. Deploy in Portainer
+
+To deploy with Arcane instead, follow [InstantDB on Arcane](docs/arcane.md). The rest of this README still applies after the stack is running.
 
 1. In Portainer, go to **Stacks** → **Add stack**.
 2. Choose **Repository**.
@@ -186,6 +188,8 @@ That writes `instant.config.ts` with `apiURI` and `dashURI`.
 
 In Portainer, open the stack and use **Pull and redeploy**. Instant publishes new `server` and `dashboard` images on `latest`. Re-pull those images so dashboard backups stay available. The `backup` service still builds from source. Do not treat a `pull access denied` error for that image as a registry login problem.
 
+On Arcane, sync from Git and **Redeploy**. See [InstantDB on Arcane](docs/arcane.md#4-update).
+
 ## 9. Backups
 
 There are two layers:
@@ -266,7 +270,7 @@ After deploy, Instant should still return `{"wal":"ok"}`. The `backup` container
 
 ### 9.5 Find the backup container
 
-SSH to the Ubuntu host. Portainer often stores compose files inside its own container, so `/data/compose` may not exist on the host. You do not need that folder.
+SSH to the Ubuntu host. Portainer often stores compose files inside its own container, so `/data/compose` may not exist on the host. You do not need that folder. On Arcane the backup container is usually `<project>-backup-1`.
 
 ```sh
 sudo docker ps -a --filter name=backup
@@ -391,4 +395,5 @@ If you already have an app on Instant Cloud, follow Instant's [Migrate from Inst
 - **Uploads.** Cloudflare Free caps each request at about 100 MB. That limit applies to `files.example.com`.
 - **Backups.** Do not treat the Docker volumes as the only copy. Follow [section 9](#9-backups) for first-time setup. Live recovery is in [Backup and restore](docs/backup-and-restore.md).
 - **Other sites.** Other subdomains on your domain can share this Instant instance. Give each site its own app in the dashboard. They can also share one Cloudflare tunnel for their front ends. Instant still needs this stack’s tunnel (or a connector on the same Docker network).
-- **Other services on the server.** This tunnel only publishes the hostnames you add. SSH, Portainer, and LAN-only apps stay private. Do not add their hostnames here, and do not add a private CIDR route.
+- **Other services on the server.** This tunnel only publishes the hostnames you add. SSH, Portainer, Arcane, and LAN-only apps stay private. Do not add their hostnames here, and do not add a private CIDR route.
+- **Arcane.** New installs and a live move from Portainer are in [InstantDB on Arcane](docs/arcane.md).
